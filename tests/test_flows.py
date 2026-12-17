@@ -151,6 +151,42 @@ class TestOrderFlow:
             client.post(f"/order/{order['order_id']}/cancel")
 
 
+def test_stale_order_expires_on_view(client, db_ctx):
+    """超过 15 分钟未支付：打开订单页时应自动取消并把宠物放回在售。"""
+    from app import db
+
+    pet = db.query_one(
+        "SELECT pet_id FROM pet WHERE status = '在售' ORDER BY pet_id LIMIT 1"
+    )
+    if not pet:
+        pytest.skip("测试数据里没有在售宠物")
+
+    login(client, "cust03", "Cust@123")
+    client.post("/order/create", data={"pet_id": pet["pet_id"]})
+
+    order = db.query_one(
+        "SELECT order_id FROM pet_order WHERE pet_id = %s AND status = '待支付'"
+        " ORDER BY order_id DESC LIMIT 1",
+        (pet["pet_id"],),
+    )
+    assert order, "下单后应存在待支付订单"
+
+    # 把下单时间往前挪 20 分钟，模拟超时
+    with db.tx() as cur:
+        cur.execute(
+            "UPDATE pet_order SET created_at = NOW() - INTERVAL 20 MINUTE"
+            " WHERE order_id = %s",
+            (order["order_id"],),
+        )
+
+    assert client.get("/my/orders").status_code == 200
+
+    assert db.query_scalar(
+        "SELECT status FROM pet_order WHERE order_id = %s", (order["order_id"],)
+    ) == "已取消"
+    assert db.query_scalar("SELECT status FROM pet WHERE pet_id = %s", (pet["pet_id"],)) == "在售"
+
+
 class TestConsistency:
     def test_no_orphan_state(self, db_ctx):
         """订单状态与宠物状态必须匹配，且没有一宠多单。"""

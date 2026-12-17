@@ -206,6 +206,31 @@ def order_cancel(order_id):
     return redirect(url_for("shop.my_orders"))
 
 
+ORDER_TIMEOUT_MIN = 15
+
+
+def expire_stale_orders():
+    """超时未支付的订单自动取消，并把宠物放回在售。
+
+    没有常驻定时任务，用「打开订单页时顺手清理」的懒执行方式：一条
+    UPDATE ... JOIN 同时改订单与宠物，全程在一个事务里，不会留下
+    「订单已取消但宠物还锁着」的中间态。
+    """
+    with db.tx() as cur:
+        cur.execute(
+            "UPDATE pet_order o JOIN pet p ON p.pet_id = o.pet_id"
+            "   SET o.status = '已取消',"
+            "       o.closed_at = NOW(),"
+            "       p.status = '在售',"
+            "       p.version = p.version + 1"
+            " WHERE o.status = '待支付'"
+            "   AND p.status = '已预订'"
+            "   AND o.created_at < NOW() - INTERVAL %s MINUTE",
+            (ORDER_TIMEOUT_MIN,),
+        )
+        return cur.rowcount
+
+
 @bp.route("/my/orders")
 @login_required
 def my_orders():
@@ -214,6 +239,7 @@ def my_orders():
         flash("店员请到后台管理订单", "info")
         return redirect(url_for("admin.orders"))
 
+    expire_stale_orders()
     orders = db.query_all(
         "SELECT o.order_id, o.order_no, o.order_type, o.amount, o.status,"
         "       o.created_at, o.paid_at, p.pet_no, p.pet_name,"

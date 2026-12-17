@@ -10,7 +10,7 @@ from datetime import date
 
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 
-from . import db
+from . import db, shop
 from .errors import BizError, NotFoundError
 from .security import current_user, role_required
 
@@ -174,6 +174,8 @@ def pet_status(pet_id):
 # ---------------------------------------------------------------- 订单
 @bp.route("/orders")
 def orders():
+    # 顺手清理超时未支付的订单，避免后台看到一堆“僵尸待支付”
+    shop.expire_stale_orders()
     status = request.args.get("status") or ""
     where, args = ["1 = 1"], []
     if status in ("待支付", "已支付", "已完成", "已取消"):
