@@ -1,0 +1,25 @@
+{# 常用小组件：图片占位、状态徽章、空态 #}
+
+{% macro pet_thumb(path, name, ratio='4x3') %}
+<div class="thumb thumb-{{ ratio }}">
+  <span class="thumb-fallback">{{ (name or '宠物')[:4] }}</span>
+  {% if path %}
+  <img src="{{ url_for('static', filename='uploads/' ~ path) }}" alt="{{ name or '宠物图片' }}"
+       loading="lazy" onerror="this.remove()">
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% macro status_badge(status) %}
+{% set cls = {'在售': 'success', '已预订': 'warning', '已售': 'secondary', '下架': 'dark',
+              '待支付': 'warning', '已支付': 'info', '已完成': 'success', '已取消': 'secondary',
+              '待确认': 'warning', '已确认': 'info', '正常': 'success', '禁用': 'secondary'} %}
+<span class="badge text-bg-{{ cls.get(status, 'light') }}">{{ status }}</span>
+{% endmacro %}
+
+{% macro empty(text='暂无数据') %}
+<div class="text-center text-secondary py-5">
+  <div class="display-6 mb-2">🐾</div>
+  <p class="mb-0">{{ text }}</p>
+</div>
+{% endmacro %}

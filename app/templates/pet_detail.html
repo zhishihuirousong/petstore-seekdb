@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% from "_macros.html" import pet_thumb, status_badge %}
+
+{% block title %}{{ pet.pet_name or pet.breed_name }}{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+  <ol class="breadcrumb small">
+    <li class="breadcrumb-item"><a href="{{ url_for('shop.index') }}">在售宠物</a></li>
+    <li class="breadcrumb-item active">{{ pet.pet_no }}</li>
+  </ol>
+</nav>
+
+<div class="row g-4">
+  <div class="col-md-6">
+    {% set cover = images[0].file_path if images else None %}
+    {{ pet_thumb(cover, pet.pet_name or pet.breed_name, '4x3') }}
+    {% if images | length > 1 %}
+    <div class="d-flex gap-2 mt-2">
+      {% for img in images[1:4] %}
+      <div style="width: 84px">{{ pet_thumb(img.file_path, pet.pet_no, '1x1') }}</div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="col-md-6">
+    <div class="d-flex justify-content-between align-items-start">
+      <h3 class="mb-1">{{ pet.pet_name or pet.breed_name }}</h3>
+      {{ status_badge(pet.status) }}
+    </div>
+    <div class="text-secondary mb-3">{{ pet.species }} · {{ pet.breed_name }} · {{ pet.size_level }}</div>
+
+    <div class="display-6 price mb-3">{{ pet.price | yuan }}</div>
+
+    <table class="table table-sm table-borderless small">
+      <tbody>
+        <tr><th class="text-secondary fw-normal" style="width: 6rem">编号</th><td>{{ pet.pet_no }}</td></tr>
+        <tr><th class="text-secondary fw-normal">性别</th><td>{{ pet.gender }}</td></tr>
+        <tr><th class="text-secondary fw-normal">出生日期</th><td>{{ pet.birth_date or '不详' }}</td></tr>
+        <tr><th class="text-secondary fw-normal">毛色</th><td>{{ pet.color or '—' }}</td></tr>
+        <tr><th class="text-secondary fw-normal">入店日期</th><td>{{ pet.intake_date }}</td></tr>
+        {% if pet.health_note %}
+        <tr><th class="text-secondary fw-normal">健康备注</th><td>{{ pet.health_note }}</td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+
+    {% if pet.status == '在售' %}
+      {% if user and user.customer_id %}
+      <form method="post" action="{{ url_for('shop.order_create') }}">
+        <input type="hidden" name="pet_id" value="{{ pet.pet_id }}">
+        <button class="btn btn-success btn-lg w-100">立即预订</button>
+      </form>
+      <p class="text-secondary small mt-2 mb-0">
+        提交后宠物会被锁定 30 分钟，到店或线上支付后完成交付；取消订单会立即释放。
+      </p>
+      {% elif user %}
+      <div class="alert alert-warning small mb-0">店员账号不参与购买，请使用客户账号下单。</div>
+      {% else %}
+      <a class="btn btn-success btn-lg w-100"
+         href="{{ url_for('auth.login', next=url_for('shop.pet_detail', pet_id=pet.pet_id)) }}">
+        登录后预订
+      </a>
+      {% endif %}
+    {% elif pet.status == '已预订' %}
+    <div class="alert alert-warning mb-0">已被预订，如需等待可联系店员登记。</div>
+    {% else %}
+    <div class="alert alert-secondary mb-0">该宠物暂不可预订。</div>
+    {% endif %}
+  </div>
+</div>
+
+{% if pet.breed_desc %}
+<div class="card card-body mt-4 border-0 shadow-sm">
+  <h6 class="mb-2">品种简介 · {{ pet.breed_name }}</h6>
+  <p class="mb-0 text-secondary small">{{ pet.breed_desc }}</p>
+</div>
+{% endif %}
+{% endblock %}

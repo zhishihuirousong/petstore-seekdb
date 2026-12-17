@@ -1,0 +1,100 @@
+:root {
+  --brand: #0f766e;
+  --brand-dark: #115e59;
+  --sand: #fdf6ec;
+}
+
+body {
+  background: var(--sand);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+main {
+  flex: 1 0 auto;
+}
+
+.site-nav {
+  background: linear-gradient(120deg, var(--brand-dark), var(--brand));
+}
+
+.site-nav .nav-link {
+  color: rgba(255, 255, 255, .82);
+}
+
+.site-nav .nav-link:hover {
+  color: #fff;
+}
+
+.site-footer {
+  border-top: 1px solid #e7ded2;
+  padding: 1rem 0;
+  background: #f7efe4;
+}
+
+/* 图片占位：图片缺失时显示文字底色，不会出现破图 */
+.thumb {
+  position: relative;
+  overflow: hidden;
+  border-radius: .5rem;
+  background: #e8eef2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.thumb-4x3 { aspect-ratio: 4 / 3; }
+.thumb-1x1 { aspect-ratio: 1 / 1; }
+
+.thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.thumb-fallback {
+  color: #7c8b99;
+  font-size: .9rem;
+  letter-spacing: .08em;
+}
+
+.pet-card {
+  transition: transform .15s ease, box-shadow .15s ease;
+  border: 1px solid #eadfce;
+}
+
+.pet-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 .5rem 1.5rem rgba(15, 118, 110, .15);
+}
+
+.price {
+  color: #c2410c;
+  font-weight: 600;
+}
+
+.score-badge {
+  position: absolute;
+  top: .5rem;
+  right: .5rem;
+  font-size: .75rem;
+}
+
+.stat-card h3 {
+  color: var(--brand-dark);
+  font-weight: 600;
+}
+
+.table > :not(caption) > * > * {
+  vertical-align: middle;
+}
+
+.table thead th {
+  font-size: .85rem;
+  color: #6b7280;
+  font-weight: 600;
+  white-space: nowrap;
+}

@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}预约服务{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-7">
+    <h4 class="mb-3">预约到店服务</h4>
+    <div class="card border-0 shadow-sm">
+      <div class="card-body p-4">
+        <form method="post">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label">服务项目</label>
+              <select class="form-select" name="service_id" required>
+                {% for s in services %}
+                <option value="{{ s.service_id }}">{{ s.service_name }} · {{ s.price | yuan }} · {{ s.duration_min }} 分钟</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">宠物编号（可留空）</label>
+              <input class="form-control" name="pet_id" inputmode="numeric" placeholder="如 3">
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">到店时间</label>
+              <input class="form-control" type="datetime-local" name="appoint_time" required>
+            </div>
+            <div class="col-12">
+              <label class="form-label">备注</label>
+              <textarea class="form-control" name="note" rows="2" maxlength="255"
+                        placeholder="例如：猫咪怕吹风，请轻声处理"></textarea>
+            </div>
+          </div>
+          <button class="btn btn-success mt-4">提交预约</button>
+          <a class="btn btn-link" href="{{ url_for('shop.my_appointments') }}">查看我的预约</a>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

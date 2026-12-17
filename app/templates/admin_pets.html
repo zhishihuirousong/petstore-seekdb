@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+
+{% block title %}宠物管理{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+  <h4 class="mb-0">宠物管理</h4>
+  <div class="d-flex gap-2">
+    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('admin.orders') }}">订单核销</a>
+    <a class="btn btn-sm btn-success" href="{{ url_for('admin.pet_new') }}">+ 录入宠物</a>
+  </div>
+</div>
+
+<form class="row g-2 mb-3" method="get">
+  <div class="col-6 col-md-3">
+    <select class="form-select form-select-sm" name="status">
+      <option value="">全部状态</option>
+      {% for s in ['在售', '已预订', '已售', '下架'] %}
+      <option value="{{ s }}" {{ 'selected' if status == s }}>{{ s }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-6 col-md-4">
+    <input class="form-control form-control-sm" name="q" value="{{ keyword }}" placeholder="编号 / 昵称 / 品种">
+  </div>
+  <div class="col-12 col-md-2 d-grid">
+    <button class="btn btn-sm btn-outline-success">查询</button>
+  </div>
+</form>
+
+<div class="card border-0 shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-hover mb-0">
+      <thead>
+        <tr>
+          <th>编号</th><th>昵称</th><th>品种</th><th>性别</th>
+          <th>售价</th><th>状态</th><th>入店</th><th class="text-end">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td class="small text-secondary">{{ r.pet_no }}</td>
+          <td>{{ r.pet_name or '—' }}</td>
+          <td class="small">{{ r.species }} · {{ r.breed_name }}</td>
+          <td class="small">{{ r.gender }}</td>
+          <td class="price">{{ r.price | yuan }}</td>
+          <td>{{ status_badge(r.status) }}</td>
+          <td class="small text-secondary">{{ r.intake_date }}</td>
+          <td class="text-end">
+            <a class="btn btn-sm btn-outline-secondary"
+               href="{{ url_for('admin.pet_edit', pet_id=r.pet_id) }}">编辑</a>
+            {% if user.role == 'admin' %}
+            <form class="d-inline" method="post" action="{{ url_for('admin.pet_status', pet_id=r.pet_id) }}">
+              <input type="hidden" name="status" value="{{ '下架' if r.status != '下架' else '在售' }}">
+              <button class="btn btn-sm btn-outline-dark">
+                {{ '下架' if r.status != '下架' else '重新上架' }}
+              </button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="text-center text-secondary py-4">没有匹配的记录</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+<p class="small text-secondary mt-2 mb-0">
+  权限提示：店员可录入与编辑宠物基础信息，调价与上下架仅管理员可操作；页面按钮的隐藏只是体验优化，真正的校验在服务端。
+</p>
+{% endblock %}

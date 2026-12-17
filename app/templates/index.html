@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% from "_macros.html" import pet_thumb, status_badge, empty %}
+
+{% block title %}在售宠物{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end mb-3">
+  <div>
+    <h4 class="mb-1">在售宠物</h4>
+    <p class="text-secondary mb-0 small">
+      共 {{ total }} 只可预订 · 每只宠物都有唯一档案与影像
+    </p>
+  </div>
+  <a class="btn btn-outline-success btn-sm mt-2 mt-md-0" href="{{ url_for('search.index') }}">
+    📷 拍一张照片找同款
+  </a>
+</div>
+
+<form class="card card-body mb-4 border-0 shadow-sm" method="get">
+  <div class="row g-2 align-items-end">
+    <div class="col-6 col-md-2">
+      <label class="form-label small text-secondary mb-1">物种</label>
+      <select class="form-select form-select-sm" name="species">
+        <option value="">全部</option>
+        {% for s in ['猫', '狗', '其他'] %}
+        <option value="{{ s }}" {{ 'selected' if filters.species == s }}>{{ s }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-6 col-md-3">
+      <label class="form-label small text-secondary mb-1">品种</label>
+      <select class="form-select form-select-sm" name="breed_id">
+        <option value="">全部</option>
+        {% for b in breeds %}
+        <option value="{{ b.breed_id }}" {{ 'selected' if filters.breed_id == b.breed_id }}>
+          {{ b.species }} · {{ b.breed_name }}
+        </option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-6 col-md-2">
+      <label class="form-label small text-secondary mb-1">最低价</label>
+      <input class="form-control form-control-sm" name="price_min" value="{{ filters.price_min }}"
+             placeholder="不限" inputmode="numeric">
+    </div>
+    <div class="col-6 col-md-2">
+      <label class="form-label small text-secondary mb-1">最高价</label>
+      <input class="form-control form-control-sm" name="price_max" value="{{ filters.price_max }}"
+             placeholder="不限" inputmode="numeric">
+    </div>
+    <div class="col-12 col-md-2">
+      <label class="form-label small text-secondary mb-1">关键词</label>
+      <input class="form-control form-control-sm" name="q" value="{{ filters.q }}" placeholder="名称/品种">
+    </div>
+    <div class="col-12 col-md-1 d-grid">
+      <button class="btn btn-success btn-sm">筛选</button>
+    </div>
+  </div>
+</form>
+
+{% if pets %}
+<div class="row row-cols-2 row-cols-md-3 row-cols-lg-4 g-4">
+  {% for p in pets %}
+  <div class="col">
+    <div class="card pet-card h-100">
+      <a href="{{ url_for('shop.pet_detail', pet_id=p.pet_id) }}" class="text-decoration-none">
+        {{ pet_thumb(p.cover_path, p.pet_name or p.breed_name) }}
+      </a>
+      <div class="card-body d-flex flex-column">
+        <div class="d-flex justify-content-between align-items-start">
+          <h6 class="card-title mb-1">{{ p.pet_name or p.breed_name }}</h6>
+          {{ status_badge(p.status) }}
+        </div>
+        <div class="text-secondary small">{{ p.species }} · {{ p.breed_name }}</div>
+        <div class="text-secondary small mb-2">
+          {{ p.gender }} · {{ p.pet_no }}
+        </div>
+        <div class="mt-auto d-flex justify-content-between align-items-center">
+          <span class="price">{{ p.price | yuan }}</span>
+          <a class="btn btn-sm btn-outline-success"
+             href="{{ url_for('shop.pet_detail', pet_id=p.pet_id) }}">查看</a>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+{% if pages > 1 %}
+<nav class="mt-4">
+  <ul class="pagination pagination-sm justify-content-center">
+    {% for n in range(1, pages + 1) %}
+    <li class="page-item {{ 'active' if n == page }}">
+      <a class="page-link"
+         href="{{ url_for('shop.index', page=n, species=filters.species, breed_id=filters.breed_id,
+                          price_min=filters.price_min, price_max=filters.price_max, q=filters.q) }}">{{ n }}</a>
+    </li>
+    {% endfor %}
+  </ul>
+</nav>
+{% endif %}
+
+{% else %}
+{{ empty('没有符合条件的宠物，换个筛选条件试试') }}
+{% endif %}
+{% endblock %}

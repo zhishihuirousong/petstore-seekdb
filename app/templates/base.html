@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}首页{% endblock %} · 智能宠物店</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+<nav class="navbar navbar-expand-lg navbar-dark site-nav">
+  <div class="container">
+    <a class="navbar-brand fw-semibold" href="{{ url_for('shop.index') }}">
+      🐾 宠物之家 <span class="fs-6 fw-normal text-white-50">PetStore</span>
+    </a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="nav">
+      <ul class="navbar-nav me-auto">
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('shop.index') }}">在售宠物</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('search.index') }}">以图搜宠物</a></li>
+        {% if user and user.customer_id %}
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('shop.my_orders') }}">我的订单</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('shop.my_appointments') }}">我的预约</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('shop.appointment') }}">预约服务</a></li>
+        {% endif %}
+        {% if user and user.role in ('clerk', 'admin') %}
+        <li class="nav-item dropdown">
+          <a class="nav-link dropdown-toggle" href="#" data-bs-toggle="dropdown">后台管理</a>
+          <ul class="dropdown-menu">
+            <li><a class="dropdown-item" href="{{ url_for('admin.pets') }}">宠物管理</a></li>
+            <li><a class="dropdown-item" href="{{ url_for('admin.orders') }}">订单核销</a></li>
+            {% if user.role == 'admin' %}
+            <li><a class="dropdown-item" href="{{ url_for('admin.stats') }}">经营统计</a></li>
+            {% endif %}
+          </ul>
+        </li>
+        {% endif %}
+      </ul>
+      <ul class="navbar-nav">
+        {% if user %}
+        <li class="nav-item">
+          <span class="navbar-text me-3">
+            {{ user.username }}
+            <span class="badge text-bg-light ms-1">
+              {{ {'admin': '管理员', 'clerk': '店员', 'customer': '客户'}.get(user.role, user.role) }}
+            </span>
+          </span>
+        </li>
+        <li class="nav-item">
+          <form method="post" action="{{ url_for('auth.logout') }}" class="d-inline">
+            <button class="btn btn-sm btn-outline-light">退出</button>
+          </form>
+        </li>
+        {% else %}
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('auth.login') }}">登录</a></li>
+        <li class="nav-item"><a class="btn btn-sm btn-light ms-2" href="{{ url_for('auth.register') }}">注册</a></li>
+        {% endif %}
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<main class="container py-4">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}
+    <div class="alert alert-{{ category if category != 'message' else 'info' }} alert-dismissible fade show" role="alert">
+      {{ message }}
+      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+    {% endfor %}
+  {% endwith %}
+
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="site-footer">
+  <div class="container d-flex justify-content-between small text-secondary">
+    <span>数据库系统课程实验 · 基于 SeekDB 的智能宠物店管理系统</span>
+    <span>202400130177 冯文瑞</span>
+  </div>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

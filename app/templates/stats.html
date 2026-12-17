@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+
+{% block title %}经营统计{% endblock %}
+
+{% block content %}
+<h4 class="mb-3">经营统计</h4>
+
+<div class="row g-3 mb-4">
+  {% set total_orders = by_status | sum(attribute='cnt') %}
+  {% set total_amount = by_status | sum(attribute='amount') %}
+  <div class="col-md-4">
+    <div class="card border-0 shadow-sm stat-card">
+      <div class="card-body">
+        <div class="text-secondary small">订单总数</div>
+        <h3 class="mb-0">{{ total_orders }}</h3>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card border-0 shadow-sm stat-card">
+      <div class="card-body">
+        <div class="text-secondary small">订单金额合计</div>
+        <h3 class="mb-0">{{ total_amount | yuan }}</h3>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card border-0 shadow-sm stat-card">
+      <div class="card-body">
+        <div class="text-secondary small">在售宠物</div>
+        <h3 class="mb-0">{{ by_breed | sum(attribute='on_sale_cnt') }}</h3>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-white fw-medium">按品种统计（GROUP BY + 条件聚合）</div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead><tr><th>品种</th><th>物种</th><th>在售</th><th>均价</th><th>累计</th></tr></thead>
+          <tbody>
+            {% for r in by_breed %}
+            <tr>
+              <td>{{ r.breed_name }}</td>
+              <td class="small text-secondary">{{ r.species }}</td>
+              <td>{{ r.on_sale_cnt }}</td>
+              <td class="price">{{ r.avg_price | yuan }}</td>
+              <td class="small text-secondary">{{ r.total_cnt }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="card-header bg-white fw-medium">订单状态汇总</div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead><tr><th>状态</th><th>笔数</th><th>金额</th></tr></thead>
+          <tbody>
+            {% for r in by_status %}
+            <tr>
+              <td>{{ status_badge(r.status) }}</td>
+              <td>{{ r.cnt }}</td>
+              <td class="price">{{ r.amount | yuan }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+      <div class="card-header bg-white fw-medium">客户消费 TOP 5</div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead><tr><th>客户</th><th>手机号</th><th>笔数</th><th>金额</th></tr></thead>
+          <tbody>
+            {% for r in top_customers %}
+            <tr>
+              <td>{{ r.customer_name }}</td>
+              <td class="small text-secondary">{{ r.phone }}</td>
+              <td>{{ r.orders_cnt }}</td>
+              <td class="price">{{ r.total_amount | yuan }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="text-center text-secondary py-3">暂无成交</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

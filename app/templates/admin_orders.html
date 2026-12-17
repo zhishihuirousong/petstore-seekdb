@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+
+{% block title %}订单核销{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+  <h4 class="mb-0">订单核销</h4>
+  <div class="btn-group btn-group-sm mt-2 mt-md-0">
+    {% for s in ['', '待支付', '已支付', '已完成', '已取消'] %}
+    <a class="btn btn-outline-secondary {{ 'active' if status == s }}"
+       href="{{ url_for('admin.orders', status=s) }}">{{ s or '全部' }}</a>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-hover mb-0">
+      <thead>
+        <tr>
+          <th>单号</th><th>客户</th><th>宠物</th><th>金额</th>
+          <th>状态</th><th>下单</th><th>支付</th><th class="text-end">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td class="small text-secondary">{{ r.order_no }}</td>
+          <td class="small">{{ r.customer_name }}<br><span class="text-secondary">{{ r.phone }}</span></td>
+          <td class="small">
+            {{ r.pet_name or r.breed_name }}
+            <div class="text-secondary">{{ r.pet_no }}</div>
+          </td>
+          <td class="price">{{ r.amount | yuan }}</td>
+          <td>{{ status_badge(r.status) }}</td>
+          <td class="small text-secondary">{{ r.created_at | dt }}</td>
+          <td class="small text-secondary">{{ r.paid_at | dt }}</td>
+          <td class="text-end">
+            {% if r.status == '待支付' %}
+            <form method="post" action="{{ url_for('admin.order_pay', order_id=r.order_id) }}">
+              <button class="btn btn-sm btn-success">确认收款</button>
+            </form>
+            {% elif r.status == '已支付' %}
+            <form method="post" action="{{ url_for('admin.order_complete', order_id=r.order_id) }}">
+              <button class="btn btn-sm btn-outline-success">完成交付</button>
+            </form>
+            {% else %}
+            <span class="text-secondary small">—</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="text-center text-secondary py-4">暂无订单</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ code }}{% endblock %}
+
+{% block content %}
+<div class="text-center py-5">
+  <div class="display-3 mb-2">{{ code }}</div>
+  <p class="fs-5 text-secondary">{{ message }}</p>
+  <div class="mt-4">
+    <a class="btn btn-success" href="{{ url_for('shop.index') }}">回到首页</a>
+    <a class="btn btn-outline-secondary" href="javascript:history.back()">返回上一页</a>
+  </div>
+</div>
+{% endblock %}

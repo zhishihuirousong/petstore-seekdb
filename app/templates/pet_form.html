@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}{{ '编辑宠物' if pet else '录入宠物' }}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <h4 class="mb-3">{{ '编辑宠物 · ' ~ pet.pet_no if pet else '录入新宠物' }}</h4>
+    <form class="card border-0 shadow-sm" method="post">
+      <div class="card-body p-4">
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label">品种</label>
+            <select class="form-select" name="breed_id" required>
+              {% for b in breeds %}
+              <option value="{{ b.breed_id }}"
+                      {{ 'selected' if pet and pet.breed_id == b.breed_id }}>
+                {{ b.species }} · {{ b.breed_name }}
+              </option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">昵称</label>
+            <input class="form-control" name="pet_name" maxlength="30"
+                   value="{{ pet.pet_name or '' if pet else '' }}">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">性别</label>
+            <select class="form-select" name="gender">
+              <option value="公" {{ 'selected' if pet and pet.gender == '公' }}>公</option>
+              <option value="母" {{ 'selected' if pet and pet.gender == '母' }}>母</option>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">出生日期</label>
+            <input class="form-control" type="date" name="birth_date" max="{{ today }}"
+                   value="{{ pet.birth_date or '' if pet else '' }}">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">毛色</label>
+            <input class="form-control" name="color" maxlength="20"
+                   value="{{ pet.color or '' if pet else '' }}">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">售价（元）</label>
+            <input class="form-control" name="price" inputmode="decimal" required
+                   value="{{ pet.price if pet else '' }}">
+            {% if user.role != 'admin' %}
+            <div class="form-text">调价需要管理员权限</div>
+            {% endif %}
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">状态</label>
+            <select class="form-select" name="status">
+              {% for s in ['在售', '已预订', '已售', '下架'] %}
+              <option value="{{ s }}" {{ 'selected' if pet and pet.status == s }}>{{ s }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">入店日期</label>
+            <input class="form-control" type="date" name="intake_date" required
+                   value="{{ pet.intake_date or today if pet else today }}">
+          </div>
+          <div class="col-12">
+            <label class="form-label">健康备注（仅店员可见）</label>
+            <textarea class="form-control" name="health_note" rows="2" maxlength="255">{{ pet.health_note or '' if pet else '' }}</textarea>
+          </div>
+        </div>
+      </div>
+      <div class="card-footer bg-white d-flex justify-content-between py-3">
+        <a class="btn btn-outline-secondary" href="{{ url_for('admin.pets') }}">返回列表</a>
+        <button class="btn btn-success">保存</button>
+      </div>
+    </form>
+    <p class="small text-secondary mt-2">
+      保存时校验 version 字段，若记录已被他人修改会提示刷新，避免覆盖同事的修改。
+    </p>
+  </div>
+</div>
+{% endblock %}

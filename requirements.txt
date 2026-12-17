@@ -1,0 +1,8 @@
+# 核心依赖：没有智能检索也能跑完整的业务系统
+Flask>=3.0,<4.0
+PyMySQL>=1.1
+Pillow>=10.0
+
+# 向量库客户端（SeekDB 官方 Python SDK）
+# Windows 下只能以服务器模式连接，见 README「环境准备」
+pyseekdb>=1.0.0

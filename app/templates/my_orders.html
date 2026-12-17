@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% from "_macros.html" import pet_thumb, status_badge, empty %}
+
+{% block title %}我的订单{% endblock %}
+
+{% block content %}
+<h4 class="mb-3">我的订单</h4>
+
+{% if orders %}
+<div class="card border-0 shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-hover mb-0">
+      <thead>
+        <tr>
+          <th>宠物</th><th>单号</th><th>类型</th><th>金额</th>
+          <th>状态</th><th>下单时间</th><th>支付时间</th><th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for o in orders %}
+        <tr>
+          <td>
+            <div class="d-flex align-items-center gap-2">
+              <div style="width: 56px">{{ pet_thumb(o.cover_path, o.pet_name, '1x1') }}</div>
+              <div>
+                <div class="fw-medium">{{ o.pet_name or o.breed_name }}</div>
+                <div class="text-secondary small">{{ o.pet_no }}</div>
+              </div>
+            </div>
+          </td>
+          <td class="small text-secondary">{{ o.order_no }}</td>
+          <td class="small">{{ o.order_type }}</td>
+          <td class="price">{{ o.amount | yuan }}</td>
+          <td>{{ status_badge(o.status) }}</td>
+          <td class="small text-secondary">{{ o.created_at | dt }}</td>
+          <td class="small text-secondary">{{ o.paid_at | dt }}</td>
+          <td class="text-end">
+            {% if o.status == '待支付' %}
+            <form method="post" action="{{ url_for('shop.order_cancel', order_id=o.order_id) }}"
+                  onsubmit="return confirm('确定取消这笔订单吗？宠物会重新上架。');">
+              <button class="btn btn-sm btn-outline-danger">取消</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% else %}
+{{ empty('还没有订单，去挑一只喜欢的宠物吧') }}
+{% endif %}
+{% endblock %}
