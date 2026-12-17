@@ -166,7 +166,7 @@ def order_create():
             raise BizError("该宠物刚刚被他人下单了") from exc
         raise
 
-    flash("下单成功，请在 30 分钟内完成支付", "success")
+    flash(f"下单成功，请在 {ORDER_TIMEOUT_MIN} 分钟内完成支付", "success")
     return redirect(url_for("shop.my_orders"))
 
 
