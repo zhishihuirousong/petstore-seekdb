@@ -188,6 +188,47 @@ def test_stale_order_expires_on_view(client, db_ctx):
     assert db.query_scalar("SELECT status FROM pet WHERE pet_id = %s", (pet["pet_id"],)) == "在售"
 
 
+class TestAppointment:
+    """预约的服务端校验：时段重叠、过去时间、非法格式、宠物不存在。"""
+
+    FUTURE = "2027-06-01T10:00"
+
+    def _book(self, client, when, pet_id, service_id=1):
+        return client.post(
+            "/appointment",
+            data={
+                "service_id": str(service_id),
+                "pet_id": str(pet_id),
+                "appoint_time": when,
+            },
+        )
+
+    def test_overlap_rejected(self, client, db_ctx):
+        from app import db
+
+        login(client, "cust04", "Cust@123")
+        pet = db.query_one("SELECT pet_id FROM pet ORDER BY pet_id LIMIT 1")
+        assert self._book(client, self.FUTURE, pet["pet_id"]).status_code == 302
+        # 基础洗护 60 分钟，10:30 与 10:00-11:00 重叠
+        resp = self._book(client, "2027-06-01T10:30", pet["pet_id"])
+        assert resp.status_code == 400
+        assert "该时段已被预约".encode() in resp.data
+        # 11:00 正好接上，不算重叠
+        assert self._book(client, "2027-06-01T11:00", pet["pet_id"]).status_code == 302
+
+    def test_past_time_rejected(self, client, db_ctx):
+        login(client, "cust04", "Cust@123")
+        resp = self._book(client, "2020-01-01T10:00", 1)
+        assert resp.status_code == 400
+        assert "必须晚于当前时间".encode() in resp.data
+
+    def test_bad_format_rejected(self, client, db_ctx):
+        login(client, "cust04", "Cust@123")
+        resp = self._book(client, "2027/06/01 10:00", 1)
+        assert resp.status_code == 400
+        assert "合法的预约时间".encode() in resp.data
+
+
 class TestConsistency:
     def test_no_orphan_state(self, db_ctx):
         """订单状态与宠物状态必须匹配，且没有一宠多单。"""

@@ -246,11 +246,18 @@ def build() -> str:
     add("-- 7. 订单（active_pet_id 由生成列自动维护，这里不写）")
     add("INSERT INTO pet_order (order_id, order_no, customer_id, pet_id, order_type, amount,"
         " status, created_at, paid_at, closed_at) VALUES")
-    rows = [
-        f"  ({oid}, {sql_str(no)}, {cid}, {pid}, {sql_str(t)}, {amt}, {sql_str(st)},"
-        f" {sql_str(created)}, {sql_str(paid)}, {sql_str(closed)})"
-        for oid, no, cid, pid, t, amt, st, created, paid, closed in ORDERS
-    ]
+    rows = []
+    for oid, no, cid, pid, t, amt, st, created, paid, closed in ORDERS:
+        # 待支付订单必须“刚刚下单”，否则演示时一打开订单页就会被 15 分钟
+        # 超时回收规则判定为过期，直接变成已取消，没法演示收款流程。
+        if st == "待支付":
+            created_sql = f"NOW() - INTERVAL {4 + oid} MINUTE"
+        else:
+            created_sql = sql_str(created)
+        rows.append(
+            f"  ({oid}, {sql_str(no)}, {cid}, {pid}, {sql_str(t)}, {amt}, {sql_str(st)},"
+            f" {created_sql}, {sql_str(paid)}, {sql_str(closed)})"
+        )
     add(",\n".join(rows) + ";")
     add("")
 

@@ -99,8 +99,8 @@ INSERT INTO service_item (service_id, service_name, price, duration_min, descrip
 
 -- 7. 订单（active_pet_id 由生成列自动维护，这里不写）
 INSERT INTO pet_order (order_id, order_no, customer_id, pet_id, order_type, amount, status, created_at, paid_at, closed_at) VALUES
-  (1, 'PO20261214093001', 1, 4, '购买', 7600, '待支付', '2026-12-14 09:30:00', NULL, NULL),
-  (2, 'PO20261215081202', 2, 10, '购买', 5600, '待支付', '2026-12-15 08:12:00', NULL, NULL),
+  (1, 'PO20261214093001', 1, 4, '购买', 7600, '待支付', NOW() - INTERVAL 5 MINUTE, NULL, NULL),
+  (2, 'PO20261215081202', 2, 10, '购买', 5600, '待支付', NOW() - INTERVAL 6 MINUTE, NULL, NULL),
   (3, 'PO20261120103003', 3, 7, '购买', 4500, '已完成', '2026-11-20 10:30:00', '2026-11-20 11:05:00', '2026-11-21 16:20:00'),
   (4, 'PO20261205141504', 4, 12, '购买', 3400, '已支付', '2026-12-05 14:15:00', '2026-12-05 14:40:00', NULL),
   (5, 'PO20261211092005', 5, 16, '购买', 520, '已取消', '2026-12-11 09:20:00', NULL, '2026-12-11 10:02:00'),

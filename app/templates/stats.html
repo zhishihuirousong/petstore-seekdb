@@ -8,11 +8,13 @@
 
 <div class="row g-3 mb-4">
   {% set total_orders = by_status | sum(attribute='cnt') %}
-  {% set total_amount = by_status | sum(attribute='amount') %}
+  {% set deal_status = ['已支付', '已完成'] %}
+  {% set deal_amount = by_status | selectattr('status', 'in', deal_status) | sum(attribute='amount') %}
+  {% set deal_cnt = by_status | selectattr('status', 'in', deal_status) | sum(attribute='cnt') %}
   <div class="col-md-4">
     <div class="card border-0 shadow-sm stat-card">
       <div class="card-body">
-        <div class="text-secondary small">订单总数</div>
+        <div class="text-secondary small">订单总数（含已取消）</div>
         <h3 class="mb-0">{{ total_orders }}</h3>
       </div>
     </div>
@@ -20,8 +22,8 @@
   <div class="col-md-4">
     <div class="card border-0 shadow-sm stat-card">
       <div class="card-body">
-        <div class="text-secondary small">订单金额合计</div>
-        <h3 class="mb-0">{{ total_amount | yuan }}</h3>
+        <div class="text-secondary small">成交金额（已支付 + 已完成，{{ deal_cnt }} 笔）</div>
+        <h3 class="mb-0">{{ deal_amount | yuan }}</h3>
       </div>
     </div>
   </div>

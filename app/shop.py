@@ -276,6 +276,8 @@ def appointment():
             appoint_time = datetime.strptime(raw_time, "%Y-%m-%dT%H:%M")
         except ValueError:
             raise BizError("请选择合法的预约时间")
+        if appoint_time < datetime.now():
+            raise BizError("预约时间必须晚于当前时间")
 
         try:
             with db.tx() as cur:
@@ -293,12 +295,22 @@ def appointment():
                     )
                     if not cur.fetchone():
                         raise BizError("宠物不存在")
-                    # 同一宠物同一时段只允许一条未取消的预约
+                    # 同一宠物时段不能重叠：按服务时长判断区间相交，
+                    # 而不是只比较开始时间是否完全相同
+                    #   existing.start < new.end  且  existing.end > new.start
                     cur.execute(
                         "SELECT appointment_id FROM appointment"
-                        " WHERE pet_id = %s AND appoint_time = %s"
-                        "   AND status IN ('待确认', '已确认') FOR UPDATE",
-                        (pet_id, appoint_time),
+                        " WHERE pet_id = %s"
+                        "   AND status IN ('待确认', '已确认')"
+                        "   AND appoint_time < %s + INTERVAL %s MINUTE"
+                        "   AND appoint_time + INTERVAL duration_min MINUTE > %s"
+                        " FOR UPDATE",
+                        (
+                            pet_id,
+                            appoint_time,
+                            service["duration_min"],
+                            appoint_time,
+                        ),
                     )
                     if cur.fetchone():
                         raise BizError("该时段已被预约，请换一个时间")

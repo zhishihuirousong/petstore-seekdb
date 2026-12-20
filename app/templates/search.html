@@ -70,8 +70,7 @@
       </div>
     {% elif results %}
       <div class="d-flex justify-content-between align-items-center mb-2">
-        <span class="text-secondary small">共 {{ results | length }} 条候选，按相似度排序</span>
-        <span class="text-secondary small">相似度低于 {{ min_score }} 的仅供参考</span>
+        <span class="text-secondary small">共 {{ results | length }} 条候选，按相似度排序（仅显示相似度 ≥ {{ min_score }} 的结果）</span>
       </div>
       <div class="row row-cols-2 row-cols-md-3 g-3">
         {% for r in results %}

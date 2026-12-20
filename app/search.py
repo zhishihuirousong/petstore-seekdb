@@ -117,6 +117,9 @@ def search():
     rows = db.query_all(sql, params)
     # 回表结果按向量相似度重新排序：向量决定“像不像”，业务表决定“能不能买”
     rows.sort(key=lambda r: scores.get(r["pet_id"], 0), reverse=True)
+    # 低于相似度阈值的直接丢掉：宁可说“没找到”，也不要把不相干的宠物推给客户
+    threshold = current_app.config["VECTOR_MIN_SCORE"]
+    rows = [r for r in rows if (scores.get(r["pet_id"]) or 0.0) >= threshold]
     for row in rows:
         row["score"] = scores.get(row["pet_id"])
 

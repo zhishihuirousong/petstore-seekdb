@@ -43,7 +43,31 @@ def _load_model():
     return _state["model"], _state["processor"]
 
 
+def _to_vector(features):
+    """把模型输出统一成一维 float 列表。
+
+    transformers 5.x 的 get_image_features / get_text_features 返回的是
+    BaseModelOutputWithPooling（pooler_output 已经是投影到 512 维的向量），
+    而更早的版本直接返回 Tensor，这里两种都兼容。
+    """
+    if not hasattr(features, "detach"):
+        for attr in ("image_embeds", "text_embeds", "pooler_output"):
+            value = getattr(features, attr, None)
+            if value is not None:
+                features = value
+                break
+        else:
+            features = getattr(features, "last_hidden_state")[:, 0]
+    return features.detach().reshape(-1).tolist()
+
+
 def _l2_normalize(vec):
+    # 有些 transformers 版本返回的是 [[...]] 这样的嵌套列表，先摊平再归一化
+    if vec and isinstance(vec[0], (list, tuple)):
+        flat = []
+        for row in vec:
+            flat.extend(row)
+        vec = flat
     norm = sum(v * v for v in vec) ** 0.5 or 1.0
     return [v / norm for v in vec]
 
@@ -58,7 +82,9 @@ def encode_image(path):
     inputs = processor(images=image, return_tensors="pt")
     with torch.no_grad():
         features = model.get_image_features(**inputs)
-    return _l2_normalize(features[0].tolist())
+    # 统一按一维取：不同版本的返回形状可能是 (1, 512) 或 (1, 1, 512)，
+    # transformers 5.x 还可能返回对象而不是张量
+    return _l2_normalize(_to_vector(features))
 
 
 def encode_text(text):
@@ -69,7 +95,7 @@ def encode_text(text):
     inputs = processor(text=[text], return_tensors="pt", padding=True)
     with torch.no_grad():
         features = model.get_text_features(**inputs)
-    return _l2_normalize(features[0].tolist())
+    return _l2_normalize(_to_vector(features))
 
 
 # ---------------------------------------------------------------- SeekDB
