@@ -62,7 +62,7 @@ SeekDB/
 │   ├── 02_seed.sql        初始化数据（由 scripts/make_seed.py 生成）
 │   ├── 03_queries.sql     验收用的关键查询：JOIN / 聚合 / EXPLAIN / 事务演示
 │   └── 04_smoke.sql       状态字段选型验证：ENUM + 索引的缺陷复现
-├── docs/                  ER 图、架构图、检索流程图
+├── docs/                  ER 图、架构图、流程图、设计文档、测试记录、演示截图
 ├── scripts/make_seed.py   生成种子数据与占位图（可重复运行）
 ├── tests/                 接口与业务规则测试
 ├── manage.py              建库 / 灌数据 / 建向量索引 / 启动
@@ -344,10 +344,15 @@ pytest -q tests
 
 | 文件 | 内容 |
 | --- | --- |
+| `docs/数据库设计文档.md` | 需求分析、ER、关系模式、表结构、约束、索引设计理由、事务设计 |
+| `docs/系统功能说明.md` | 角色权限、页面清单、端到端流程、异常处理、任务书要求对照表、演示脚本 |
+| `docs/测试记录.md` | 自动化测试、SQL 脚本验证、实机走查、检索效果、缺陷与修复记录 |
 | `docs/er.png` | ER 图 |
 | `docs/arch.png` | 系统架构（业务库 + 向量集合 + 回表） |
 | `docs/search-flow.png` | 以图搜宠物流程图 |
+| `docs/shot-*.png` | 8 张实机运行截图（首页、我的订单、宠物台账、订单管理、预约、403、统计、以图搜宠物） |
 | `sql/01_schema.sql` | 建表语句，每张表都有字段注释 |
 | `sql/03_queries.sql` | 验收用的查询与 EXPLAIN |
+| `sql/04_smoke.sql` | 状态字段选型（ENUM + 索引缺陷）复现实验 |
 
 配套的实验报告（需求分析、ER、关系模式、测试记录）见课程提交材料。

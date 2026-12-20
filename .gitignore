@@ -30,3 +30,5 @@ build/
 
 # Windows 下 MSYS/Git Bash 会把控制台设备 CON 映射进来，不是真实文件
 /CON
+# 本地一次性脚本（报告修订/导出），不入库
+scripts/_*
