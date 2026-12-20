@@ -26,8 +26,8 @@ class TestLogin:
             data={"username": "cust01", "password": "wrong"},
             follow_redirects=True,
         )
-        assert resp.status_code == 200
-        assert "用户名或口令错误".encode() in resp.data
+        assert resp.status_code == 401
+        assert "用户名或密码不正确".encode() in resp.data
 
     def test_unknown_user_same_message(self, client, db_ctx):
         """不存在的账号与口令错误提示一致，避免账号枚举。"""
@@ -36,7 +36,8 @@ class TestLogin:
             data={"username": "nobody_here", "password": "whatever"},
             follow_redirects=True,
         )
-        assert "用户名或口令错误".encode() in resp.data
+        assert resp.status_code == 401
+        assert "用户名或密码不正确".encode() in resp.data
 
 
 class TestIsolation:

@@ -15,6 +15,13 @@ import re
 import sys
 from pathlib import Path
 
+# Windows 控制台默认 GBK，打不出 ✓ 这类字符，统一切到 UTF-8
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8")
+    except Exception:  # noqa: BLE001 - 老版本解释器或已被重定向
+        pass
+
 import pymysql
 from pymysql.constants import CLIENT
 

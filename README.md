@@ -60,7 +60,8 @@ SeekDB/
 ├── sql/
 │   ├── 01_schema.sql      建库建表：8 张表 + 1 个视图 + 主外键 + 索引
 │   ├── 02_seed.sql        初始化数据（由 scripts/make_seed.py 生成）
-│   └── 03_queries.sql     验收用的关键查询：JOIN / 聚合 / EXPLAIN / 事务演示
+│   ├── 03_queries.sql     验收用的关键查询：JOIN / 聚合 / EXPLAIN / 事务演示
+│   └── 04_smoke.sql       状态字段选型验证：ENUM + 索引的缺陷复现
 ├── docs/                  ER 图、架构图、检索流程图
 ├── scripts/make_seed.py   生成种子数据与占位图（可重复运行）
 ├── tests/                 接口与业务规则测试
@@ -197,10 +198,10 @@ python manage.py run        # http://127.0.0.1:5000
 | 表 | 作用 | 关键约束 |
 | --- | --- | --- |
 | `breed` | 品种字典（猫 / 狗，体型、护理难度） | 主键 `breed_id` |
-| `pet` | 宠物档案（编号、售价、状态、疫苗、健康备注） | `uk_pet_no`；`status` ENUM；`version` 乐观锁 |
+| `pet` | 宠物档案（编号、售价、状态、疫苗、健康备注） | `uk_pet_no`；`ck_pet_status` CHECK；`version` 乐观锁 |
 | `pet_image` | 宠物照片，一张宠物多张图 | `uk_img_hash` 用 SHA-256 去重；`embed_status` 记录向量化进度 |
 | `customer` | 客户资料（手机号、会员等级） | `uk_phone` |
-| `app_user` | 登录账号，与客户一对一 | `uk_username`、`uk_user_customer`；`role` ENUM |
+| `app_user` | 登录账号，与客户一对一 | `uk_username`、`uk_user_customer`；`ck_user_role` CHECK |
 | `pet_order` | 订单 | `uk_order_no`；`uk_active_pet` 防重复销售 |
 | `service_item` | 服务项目（洗护、寄养、体检） | 主键 `service_id` |
 | `appointment` | 预约 | `idx_appt_slot`（宠物 + 时段） |
@@ -238,6 +239,30 @@ UNIQUE KEY uk_active_pet (active_pet_id)
 
 > 说明：`birth_date <= CURDATE()` 这类含非确定性函数的校验无法写成 `CHECK`（MySQL 限制），
 > 因此放在服务端 `_validate()` 里做，SQL 文件中也留了注释解释这一取舍。
+
+### 6.4 状态字段为什么不用 ENUM（实测踩坑）
+
+初版 `pet.status`、`pet_order.status`、`app_user.role` 都写成 `ENUM`，建库灌数一切正常，
+直到跑 `02_seed.sql` 里的自检查询才发现 seekdb v1.4.0 的一个缺陷：
+
+| 写法（`s ENUM('aa','bb')`） | 结果 |
+| --- | --- |
+| 无索引，`s = 'aa'` / `s IN ('aa','bb')` | 正常，返回 1 / 2 行 |
+| **有索引**，`s = 'aa'` / `s IN (...)` | **报错 `(1210, 'Invalid argument')`** |
+| 有索引，`s <> 'aa'`、`s LIKE 'a%'`、`s >= 'aa'`、`BINARY s = 'aa'` | 正常 |
+| 有索引，把索引 `DROP` 掉后再查 | 恢复正常 |
+
+也就是说：**ENUM 列一旦建索引，等值与 `IN` 比较就不可用**。而状态列恰恰必须建索引
+（首页宠物列表、订单列表都按状态过滤），两者不能兼得，因此全库状态字段统一改为
+`VARCHAR + CHECK`：
+
+```sql
+status VARCHAR(8) NOT NULL DEFAULT '在售',
+CONSTRAINT ck_pet_status CHECK (status IN ('在售', '已预订', '已售', '下架')),
+```
+
+语义等价、索引可用，非法值由数据库直接拒绝（`(3819, 'check constraint violated')`），
+应用层 `_validate()` 再校验一次。复现脚本：`sql/04_smoke.sql`（自建自删临时表，可重复执行）。
 
 ---
 

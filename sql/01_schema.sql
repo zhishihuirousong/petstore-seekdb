@@ -3,6 +3,15 @@
 --  DB: seekdb / OceanBase MySQL 兼容模式（UTF-8, InnoDB）
 --  用法: mysql -h127.0.0.1 -P2881 -uroot petstore < sql/01_schema.sql
 --  说明: 可重复执行（先删后建），仅用于开发环境
+--
+--  关于状态类字段为什么用 VARCHAR + CHECK 而不是 ENUM：
+--    seekdb v1.4.0 上，ENUM 列一旦建了索引，`s = 'aa'` 和 `s IN ('aa','bb')`
+--    这类“与字符串字面量做等值/IN 比较”的查询会直接报
+--    (1210, 'Invalid argument')；同一张表把索引删掉后同样的查询立刻正常。
+--    不等值/IN 的比较（<>、LIKE、>=、BINARY s =）不受影响。
+--    状态列必须建索引（首页与订单页都按状态过滤），所以统一改用
+--    VARCHAR + CHECK 表达取值范围，语义等价且索引、等值、IN 全正常。
+--    复现方法见 sql/04_smoke.sql。
 -- =====================================================================
 
 SET NAMES utf8mb4;
@@ -26,8 +35,8 @@ SET FOREIGN_KEY_CHECKS = 1;
 CREATE TABLE breed (
   breed_id    INT           NOT NULL AUTO_INCREMENT,
   breed_name  VARCHAR(40)   NOT NULL COMMENT '品种名，如 英国短毛猫',
-  species     ENUM('猫','狗','其他') NOT NULL COMMENT '物种',
-  size_level  ENUM('小型','中型','大型') NOT NULL DEFAULT '小型' COMMENT '成年体型',
+  species     VARCHAR(8)    NOT NULL COMMENT '猫/狗/其他',
+  size_level  VARCHAR(8)    NOT NULL DEFAULT '小型' COMMENT '小型/中型/大型',
   care_level  TINYINT       NOT NULL DEFAULT 1 COMMENT '饲养难度 1-5',
   description VARCHAR(255)  NULL COMMENT '品种简介',
   created_at  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -46,12 +55,12 @@ CREATE TABLE pet (
   pet_no      VARCHAR(20)   NOT NULL COMMENT '业务编号 PET-2026-0001',
   breed_id    INT           NOT NULL,
   pet_name    VARCHAR(30)   NULL COMMENT '昵称',
-  gender      ENUM('公','母') NOT NULL,
+  gender      VARCHAR(4)    NOT NULL COMMENT '公/母',
   birth_date  DATE          NULL,
   color       VARCHAR(20)   NULL,
   price       DECIMAL(10,2) NOT NULL COMMENT '当前售价',
   health_note VARCHAR(255)  NULL COMMENT '健康备注（仅店员可见）',
-  status      ENUM('在售','已预订','已售','下架') NOT NULL DEFAULT '在售',
+  status      VARCHAR(8)    NOT NULL DEFAULT '在售' COMMENT '在售/已预订/已售/下架',
   intake_date DATE          NOT NULL COMMENT '入店日期',
   version     INT           NOT NULL DEFAULT 0 COMMENT '乐观锁版本号',
   created_at  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -63,9 +72,11 @@ CREATE TABLE pet (
   KEY idx_pet_status_intake (status, intake_date),
   CONSTRAINT fk_pet_breed FOREIGN KEY (breed_id) REFERENCES breed (breed_id)
     ON UPDATE CASCADE ON DELETE RESTRICT,
-  CONSTRAINT ck_pet_price CHECK (price >= 0)
+  CONSTRAINT ck_pet_price CHECK (price >= 0),
+  CONSTRAINT ck_pet_status CHECK (status IN ('在售','已预订','已售','下架')),
+  CONSTRAINT ck_pet_gender CHECK (gender IN ('公','母'))
   -- 注：birth_date <= 今天 无法写成 CHECK（MySQL 禁止非确定性函数），
-  --     该规则由服务端在写入前校验，见 app/shop.py:validate_pet()
+  --     该规则由服务端在写入前校验，见 app/admin.py:_validate()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='宠物';
 
 -- ---------------------------------------------------------------------
@@ -78,7 +89,7 @@ CREATE TABLE pet_image (
   file_path    VARCHAR(255) NOT NULL COMMENT '相对 uploads/ 的路径',
   file_hash    CHAR(64)     NOT NULL COMMENT 'SHA-256',
   is_primary   TINYINT(1)   NOT NULL DEFAULT 0,
-  embed_status ENUM('待编码','已编码','失败') NOT NULL DEFAULT '待编码',
+  embed_status VARCHAR(8)   NOT NULL DEFAULT '待编码' COMMENT '待编码/已编码/失败',
   created_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (image_id),
   UNIQUE KEY uk_img_hash (file_hash),
@@ -94,7 +105,7 @@ CREATE TABLE customer (
   customer_id   BIGINT      NOT NULL AUTO_INCREMENT,
   customer_name VARCHAR(30) NOT NULL,
   phone         VARCHAR(20) NOT NULL,
-  gender        ENUM('男','女','未知') NOT NULL DEFAULT '未知',
+  gender        VARCHAR(4)  NOT NULL DEFAULT '未知' COMMENT '男/女/未知',
   member_level  TINYINT     NOT NULL DEFAULT 1 COMMENT '会员等级 1-5',
   created_at    DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (customer_id),
@@ -109,16 +120,18 @@ CREATE TABLE app_user (
   user_id       BIGINT       NOT NULL AUTO_INCREMENT,
   username      VARCHAR(30)  NOT NULL,
   password_hash VARCHAR(160) NOT NULL COMMENT 'pbkdf2_sha256$iter$salt$hash',
-  role          ENUM('customer','clerk','admin') NOT NULL DEFAULT 'customer',
+  role          VARCHAR(12)  NOT NULL DEFAULT 'customer' COMMENT 'customer/clerk/admin',
   customer_id   BIGINT       NULL,
-  status        ENUM('正常','禁用') NOT NULL DEFAULT '正常',
+  status        VARCHAR(8)   NOT NULL DEFAULT '正常' COMMENT '正常/禁用',
   last_login_at DATETIME     NULL,
   created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (user_id),
   UNIQUE KEY uk_username (username),
   UNIQUE KEY uk_user_customer (customer_id),
   CONSTRAINT fk_user_customer FOREIGN KEY (customer_id) REFERENCES customer (customer_id)
-    ON DELETE SET NULL
+    ON DELETE SET NULL,
+  CONSTRAINT ck_user_role CHECK (role IN ('customer','clerk','admin')),
+  CONSTRAINT ck_user_status CHECK (status IN ('正常','禁用'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='登录账号';
 
 -- ---------------------------------------------------------------------
@@ -132,9 +145,9 @@ CREATE TABLE pet_order (
   order_no      VARCHAR(32)   NOT NULL COMMENT '对外单号，同时是提交幂等键',
   customer_id   BIGINT        NOT NULL,
   pet_id        BIGINT        NOT NULL,
-  order_type    ENUM('购买','领养') NOT NULL DEFAULT '购买',
+  order_type    VARCHAR(8)    NOT NULL DEFAULT '购买' COMMENT '购买/领养',
   amount        DECIMAL(10,2) NOT NULL COMMENT '下单时的价格快照',
-  status        ENUM('待支付','已支付','已完成','已取消') NOT NULL DEFAULT '待支付',
+  status        VARCHAR(8)    NOT NULL DEFAULT '待支付' COMMENT '待支付/已支付/已完成/已取消',
   active_pet_id BIGINT GENERATED ALWAYS AS (
                   CASE WHEN status IN ('待支付','已支付','已完成') THEN pet_id END
                 ) STORED COMMENT '有效订单占位，配合唯一索引防重复销售',
@@ -148,7 +161,9 @@ CREATE TABLE pet_order (
   KEY idx_order_status (status, created_at),
   CONSTRAINT fk_order_customer FOREIGN KEY (customer_id) REFERENCES customer (customer_id),
   CONSTRAINT fk_order_pet FOREIGN KEY (pet_id) REFERENCES pet (pet_id),
-  CONSTRAINT ck_order_amount CHECK (amount >= 0)
+  CONSTRAINT ck_order_amount CHECK (amount >= 0),
+  CONSTRAINT ck_order_type CHECK (order_type IN ('购买','领养')),
+  CONSTRAINT ck_order_status CHECK (status IN ('待支付','已支付','已完成','已取消'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='宠物订单';
 
 -- ---------------------------------------------------------------------
@@ -178,7 +193,7 @@ CREATE TABLE appointment (
   service_id     INT         NOT NULL,
   appoint_time   DATETIME    NOT NULL,
   duration_min   SMALLINT    NOT NULL COMMENT '下单时的时长快照',
-  status         ENUM('待确认','已确认','已完成','已取消') NOT NULL DEFAULT '待确认',
+  status         VARCHAR(8)  NOT NULL DEFAULT '待确认' COMMENT '待确认/已确认/已完成/已取消',
   note           VARCHAR(255) NULL,
   created_at     DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (appointment_id),
@@ -187,7 +202,8 @@ CREATE TABLE appointment (
   KEY idx_appt_status (status, appoint_time),
   CONSTRAINT fk_appt_customer FOREIGN KEY (customer_id) REFERENCES customer (customer_id),
   CONSTRAINT fk_appt_pet FOREIGN KEY (pet_id) REFERENCES pet (pet_id) ON DELETE SET NULL,
-  CONSTRAINT fk_appt_service FOREIGN KEY (service_id) REFERENCES service_item (service_id)
+  CONSTRAINT fk_appt_service FOREIGN KEY (service_id) REFERENCES service_item (service_id),
+  CONSTRAINT ck_appt_status CHECK (status IN ('待确认','已确认','已完成','已取消'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='服务预约';
 
 -- ---------------------------------------------------------------------

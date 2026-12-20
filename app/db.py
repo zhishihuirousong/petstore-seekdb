@@ -74,7 +74,7 @@ def tx():
 def query_all(sql, args=None):
     with read() as cur:
         cur.execute(sql, args or ())
-        return cur.fetchall()
+        return list(cur.fetchall())
 
 
 def query_one(sql, args=None):

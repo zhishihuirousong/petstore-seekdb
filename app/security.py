@@ -9,7 +9,7 @@ import hmac
 import secrets
 from functools import wraps
 
-from flask import flash, g, redirect, request, session, url_for
+from flask import flash, g, has_request_context, redirect, request, session, url_for
 
 from . import db
 from .errors import AuthError, ForbiddenError
@@ -38,9 +38,17 @@ def verify_password(password: str, stored: str) -> bool:
 
 
 def load_user():
-    """把当前会话对应的账号读进 g，一个请求只查一次。"""
-    if "user" in g:
-        return g.user
+    """把当前会话对应的账号读进 g，一个请求只查一次。
+
+    缓存键用 request 对象的身份而不是 "user" in g：测试里整个用例复用同一个
+    app_context 时，g 不会随请求清空，只按 key 判断会把上一个请求的用户带进来。
+    """
+    if not has_request_context():
+        return None
+
+    current = request._get_current_object()
+    if g.get("_user_req") is current:
+        return g.get("user")
 
     user = None
     uid = session.get("uid")
@@ -57,6 +65,7 @@ def load_user():
             user = None
             session.clear()
 
+    g._user_req = current
     g.user = user
     return user
 
