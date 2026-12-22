@@ -6,6 +6,7 @@
     python manage.py reset       # initdb + seed
     python manage.py vectors     # 把宠物图片编码进 SeekDB（可选，需要 requirements-vector.txt）
     python manage.py check       # 连通性与行数自检
+    python manage.py sql 03_queries.sql   # 逐条执行 SQL 脚本并打印结果集
     python manage.py run         # 开发服务器
 """
 from __future__ import annotations
@@ -180,6 +181,81 @@ def cmd_check(_args):
     print("订单与宠物状态一致性检查：" + ("通过" if bad == 0 else f"发现 {bad} 条不一致"))
 
 
+def _split_sql(text: str):
+    """把脚本拆成 [(说明, 语句)]：紧挨着语句的 -- 注释当作这条查询的标题。"""
+    stmts, buf, note = [], [], []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if line.startswith("--"):
+            note.append(line.lstrip("-").strip())
+            continue
+        if not line:
+            continue
+        buf.append(raw)
+        if line.endswith(";"):
+            stmt = "\n".join(buf).strip().rstrip(";").strip()
+            if stmt:
+                notes = [n for n in note if n and "====" not in n and not n.startswith("用法")]
+                stmts.append((" ".join(notes), stmt))
+            buf, note = [], []
+    if buf:
+        stmts.append((" ".join(note), "\n".join(buf).strip().rstrip(";").strip()))
+    return stmts
+
+
+def _print_table(cols, rows, max_width: int = 28):
+    if cols == ["Query Plan"]:
+        for r in rows:
+            print(str(r[0]))
+        return
+
+    def cell(v):
+        s = "" if v is None else str(v)
+        return s if len(s) <= max_width else s[: max_width - 1] + "…"
+
+    data = [[cell(v) for v in r] for r in rows]
+    widths = [min(max_width, max([len(c)] + [len(r[i]) for r in data]) if data else len(c))
+              for i, c in enumerate(cols)]
+    line = "+" + "+".join("-" * (w + 2) for w in widths) + "+"
+    print(line)
+    print("| " + " | ".join(c.ljust(w) for c, w in zip(cols, widths)) + " |")
+    print(line)
+    for r in data:
+        print("| " + " | ".join(v.ljust(w) for v, w in zip(r, widths)) + " |")
+    print(line)
+    print(f"{len(data)} 行")
+
+
+def cmd_sql(args):
+    """逐条执行 SQL 脚本并打印结果集，用于讲解与验收时现场跑查询。"""
+    path = Path(args.file)
+    if not path.exists():
+        path = SQL_DIR / args.file
+    if not path.exists():
+        raise SystemExit(f"找不到 SQL 文件：{args.file}")
+
+    stmts = _split_sql(path.read_text(encoding="utf-8"))
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            for i, (note, stmt) in enumerate(stmts, 1):
+                print(f"\n[{i}/{len(stmts)}] {note or stmt.splitlines()[0][:70]}")
+                if args.verbose:
+                    print(stmt)
+                try:
+                    cur.execute(stmt)
+                    if cur.description:
+                        _print_table([d[0] for d in cur.description], cur.fetchall())
+                    else:
+                        print(f"OK，影响 {cur.rowcount} 行")
+                except Exception as exc:  # noqa: BLE001
+                    print(f"失败：{exc}")
+                    if not args.keep_going:
+                        raise SystemExit(1)
+    finally:
+        conn.close()
+
+
 def cmd_run(args):
     from app import create_app
 
@@ -198,6 +274,12 @@ def main():
     p_vec = sub.add_parser("vectors", help="构建图像向量索引")
     p_vec.add_argument("--force", action="store_true", help="忽略 embed_status，全部重算")
     p_vec.set_defaults(func=cmd_vectors)
+
+    p_sql = sub.add_parser("sql", help="执行 SQL 脚本并打印结果集")
+    p_sql.add_argument("file", help="脚本路径，或 sql/ 下的文件名，如 03_queries.sql")
+    p_sql.add_argument("--verbose", action="store_true", help="同时打印每条语句")
+    p_sql.add_argument("--keep-going", action="store_true", help="出错后继续执行后面的语句")
+    p_sql.set_defaults(func=cmd_sql)
 
     p_run = sub.add_parser("run", help="启动开发服务器")
     p_run.add_argument("--host", default="127.0.0.1")
