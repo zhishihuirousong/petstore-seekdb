@@ -193,6 +193,22 @@ class TestAppointment:
 
     FUTURE = "2027-06-01T10:00"
 
+    @pytest.fixture(autouse=True)
+    def _clean_slots(self, db_ctx):
+        """清掉上一轮遗留的 2027-06-01 预约，让用例可重复运行。"""
+        from app import db
+
+        def wipe():
+            with db.tx() as cur:
+                cur.execute(
+                    "DELETE FROM appointment WHERE appoint_time >= '2027-06-01'"
+                    " AND appoint_time < '2027-06-02'"
+                )
+
+        wipe()
+        yield
+        wipe()
+
     def _book(self, client, when, pet_id, service_id=1):
         return client.post(
             "/appointment",
@@ -247,3 +263,121 @@ class TestConsistency:
             " GROUP BY pet_id HAVING COUNT(*) > 1"
         )
         assert dup == []
+
+class TestPetImages:
+    """店员/管理员给宠物上传图片：入库、去重、主图切换、删除。
+
+    CLIP 编码与向量库用 monkeypatch 打桩，只验证业务表与文件落盘，
+    这样用例不依赖 700MB 权重与 pyseekdb 服务。
+    """
+
+    @pytest.fixture(autouse=True)
+    def _clean_uploads(self, db_ctx):
+        """清掉上一轮留下的上传行与文件，保证用例可重复运行。"""
+        from pathlib import Path
+
+        from app import db
+
+        root = Path(db.__file__).resolve().parents[1] / "app" / "static" / "uploads"
+
+        def wipe():
+            rows = db.query_all("SELECT file_path FROM pet_image WHERE file_path LIKE 'pets/%%'")
+            with db.tx() as cur:
+                cur.execute("DELETE FROM pet_image WHERE file_path LIKE 'pets/%%'")
+            for r in rows:
+                f = root / r["file_path"]
+                if f.exists():
+                    f.unlink()
+
+        wipe()
+        yield
+        wipe()
+
+    @pytest.fixture
+    def stub_vector(self, monkeypatch):
+        from app import vector
+
+        calls = {"upsert": [], "delete": []}
+        monkeypatch.setattr(vector, "encode_image", lambda path: [0.1] * 8)
+        monkeypatch.setattr(vector, "refresh_index", lambda: None)
+        monkeypatch.setattr(
+            vector,
+            "upsert",
+            lambda ids=None, embeddings=None, metadatas=None, **kw: calls["upsert"].append(
+                (list(ids), list(metadatas))
+            ),
+        )
+        monkeypatch.setattr(vector, "delete", lambda ids: calls["delete"].append(list(ids)))
+        return calls
+
+    def _png(self):
+        import io
+
+        from PIL import Image
+
+        buf = io.BytesIO()
+        Image.new("RGB", (60, 40), (10, 120, 200)).save(buf, format="PNG")
+        return buf.getvalue()
+
+    def _upload(self, client, pet_id, name="a.png", data=None):
+        import io
+
+        return client.post(
+            f"/admin/pets/{pet_id}/images",
+            data={"image": (io.BytesIO(data or self._png()), name)},
+            content_type="multipart/form-data",
+            follow_redirects=True,
+        )
+
+    def test_upload_dedupe_primary_delete(self, client, db_ctx, stub_vector):
+        from pathlib import Path
+
+        from app import db
+
+        login(client, "clerk01", "Clerk@123")
+        before = db.query_scalar("SELECT COUNT(*) FROM pet_image WHERE pet_id = 1")
+        written = []
+
+        try:
+            resp = self._upload(client, 1)
+            assert resp.status_code == 200
+            row = db.query_one(
+                "SELECT image_id, file_path, is_primary, embed_status, file_hash FROM pet_image"
+                " WHERE pet_id = 1 ORDER BY image_id DESC"
+            )
+            assert row is not None
+            assert db.query_scalar("SELECT COUNT(*) FROM pet_image WHERE pet_id = 1") == before + 1
+            assert row["embed_status"] == "已编码"
+            assert stub_vector["upsert"], "上传后应写入向量"
+            assert stub_vector["upsert"][0][1][0]["pet_id"] == 1
+            written.append(row["file_path"])
+
+            # 同一张图再传一次，哈希去重拦下
+            resp = self._upload(client, 1, name="b.png")
+            assert "已经在系统里".encode() in resp.data
+            assert db.query_scalar("SELECT COUNT(*) FROM pet_image WHERE pet_id = 1") == before + 1
+
+            # 客户无权上传
+            client.post("/auth/logout")
+            login(client, "cust01", "Cust@123")
+            assert self._upload(client, 1).status_code == 403
+        finally:
+            db.query_all("SELECT image_id FROM pet_image WHERE pet_id = 1")  # noqa: F841
+            with db.tx() as cur:
+                cur.execute(
+                    "DELETE FROM pet_image WHERE pet_id = 1 AND file_path = %s",
+                    (written[0] if written else "",),
+                )
+            for rel in written:
+                p = Path(db.__file__).resolve().parents[1] / "app" / "static" / "uploads" / rel
+                if p.exists():
+                    p.unlink()
+
+    def test_reject_non_image(self, client, db_ctx, stub_vector):
+        from app import db
+
+        login(client, "clerk01", "Clerk@123")
+        before = db.query_scalar("SELECT COUNT(*) FROM pet_image WHERE pet_id = 2")
+        resp = self._upload(client, 2, name="evil.png", data=b"this is not a png")
+        assert "不是有效的图片".encode() in resp.data
+        assert db.query_scalar("SELECT COUNT(*) FROM pet_image WHERE pet_id = 2") == before

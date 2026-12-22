@@ -7,10 +7,12 @@
 """
 import uuid
 from datetime import date
+from hashlib import sha256
+from pathlib import Path
 
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
 
-from . import db, shop
+from . import db, shop, vector
 from .errors import BizError, NotFoundError
 from .security import current_user, role_required
 
@@ -111,7 +113,7 @@ def pet_new():
                 " WHERE pet_id = %s",
                 (pet_id,),
             )
-        flash("宠物已录入，别忘了上传图片并生成向量", "success")
+        flash("宠物已录入，接着在编辑页给它上传图片（会自动生成检索向量）", "success")
         return redirect(url_for("admin.pets"))
 
     return render_template("pet_form.html", pet=None, breeds=breeds, today=date.today().isoformat())
@@ -149,7 +151,154 @@ def pet_edit(pet_id):
         flash("保存成功", "success")
         return redirect(url_for("admin.pets"))
 
-    return render_template("pet_form.html", pet=pet, breeds=breeds, today=date.today().isoformat())
+    images = None
+    if pet:
+        images = db.query_all(
+            "SELECT image_id, file_path, is_primary, embed_status, created_at"
+            "  FROM pet_image WHERE pet_id = %s ORDER BY is_primary DESC, image_id",
+            (pet_id,),
+        )
+    return render_template("pet_form.html", pet=pet, breeds=breeds, today=date.today().isoformat(),
+                           images=images)
+
+
+# ---------------------------------------------------------------- 宠物图片
+def _check_image(upload):
+    """校验上传的图片（扩展名、大小、真实解码），返回 (扩展名, 字节)。"""
+    cfg = current_app.config
+    ext = Path((upload.filename or "").strip()).suffix.lower().lstrip(".")
+    if ext not in cfg["ALLOWED_EXT"]:
+        raise BizError("只支持 jpg / png / webp 格式的图片")
+
+    data = upload.read()
+    if not data:
+        raise BizError("上传的文件为空")
+    if len(data) > cfg["MAX_CONTENT_LENGTH"]:
+        raise BizError("图片不能超过 5 MB")
+
+    # 解码一次，避免把改扩展名的文本文件当成图片存进来
+    try:
+        import io
+
+        from PIL import Image
+
+        Image.open(io.BytesIO(data)).verify()
+    except Exception as exc:
+        raise BizError("文件不是有效的图片") from exc
+    return ext, data
+
+
+def _encode_image(image_id, pet_id, rel_path):
+    """给单张图片生成向量。失败只标记状态，不影响业务数据入库。"""
+    try:
+        breed_id = db.query_scalar("SELECT breed_id FROM pet WHERE pet_id = %s", (pet_id,))
+        embedding = vector.encode_image(
+            str(Path(current_app.config["UPLOAD_DIR"]) / rel_path)
+        )
+        vector.upsert(
+            ids=[str(image_id)],
+            embeddings=[embedding],
+            metadatas=[{
+                "pet_id": pet_id,
+                "image_id": image_id,
+                "breed_id": breed_id,
+                "file_path": rel_path,
+            }],
+        )
+        vector.refresh_index()
+        with db.tx() as cur:
+            cur.execute(
+                "UPDATE pet_image SET embed_status = '已编码' WHERE image_id = %s", (image_id,)
+            )
+        return "向量已生成，马上就能被以图搜搜到"
+    except vector.VectorUnavailable as exc:
+        return f"向量待生成（{exc}），稍后执行 python manage.py vectors"
+    except Exception as exc:  # noqa: BLE001  编码失败不应让上传整体失败
+        with db.tx() as cur:
+            cur.execute("UPDATE pet_image SET embed_status = '失败' WHERE image_id = %s", (image_id,))
+        return f"向量生成失败（{exc}），可用 manage.py vectors 重试"
+
+
+@bp.route("/pets/<int:pet_id>/images", methods=["POST"])
+def pet_image_upload(pet_id):
+    if not db.query_one("SELECT pet_id FROM pet WHERE pet_id = %s", (pet_id,)):
+        raise NotFoundError("宠物不存在")
+
+    upload = request.files.get("image")
+    if not upload or not upload.filename:
+        raise BizError("请选择一张图片")
+
+    ext, data = _check_image(upload)
+    digest = sha256(data).hexdigest()
+
+    dup = db.query_one(
+        "SELECT p.pet_no FROM pet_image i JOIN pet p ON p.pet_id = i.pet_id"
+        " WHERE i.file_hash = %s",
+        (digest,),
+    )
+    if dup:
+        raise BizError(f"这张图片已经在系统里了（{dup['pet_no']}），同一张图不用重复上传")
+
+    dest_dir = Path(current_app.config["UPLOAD_DIR"]) / "pets"
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    filename = f"pet{pet_id}-{digest[:8]}.{ext}"
+    (dest_dir / filename).write_bytes(data)
+    rel_path = f"pets/{filename}"
+
+    with db.tx() as cur:
+        cur.execute("SELECT COUNT(*) AS n FROM pet_image WHERE pet_id = %s", (pet_id,))
+        is_primary = 1 if cur.fetchone()["n"] == 0 else 0
+        cur.execute(
+            "INSERT INTO pet_image (pet_id, file_path, file_hash, is_primary, embed_status)"
+            " VALUES (%s, %s, %s, %s, '待编码')",
+            (pet_id, rel_path, digest, is_primary),
+        )
+        image_id = cur.lastrowid
+
+    flash(f"图片已上传：{_encode_image(image_id, pet_id, rel_path)}", "success")
+    return redirect(url_for("admin.pet_edit", pet_id=pet_id))
+
+
+@bp.route("/pets/<int:pet_id>/images/<int:image_id>/primary", methods=["POST"])
+def pet_image_primary(pet_id, image_id):
+    with db.tx() as cur:
+        cur.execute(
+            "SELECT image_id FROM pet_image WHERE image_id = %s AND pet_id = %s",
+            (image_id, pet_id),
+        )
+        if not cur.fetchone():
+            raise NotFoundError("图片不存在")
+        # 一只宠物至多一张主图：这个约束普通唯一索引表达不了，只能在同一事务里保证
+        cur.execute("UPDATE pet_image SET is_primary = 0 WHERE pet_id = %s", (pet_id,))
+        cur.execute("UPDATE pet_image SET is_primary = 1 WHERE image_id = %s", (image_id,))
+
+    flash("已设为主图", "success")
+    return redirect(url_for("admin.pet_edit", pet_id=pet_id))
+
+
+@bp.route("/pets/<int:pet_id>/images/<int:image_id>/delete", methods=["POST"])
+def pet_image_delete(pet_id, image_id):
+    row = db.query_one(
+        "SELECT file_path FROM pet_image WHERE image_id = %s AND pet_id = %s",
+        (image_id, pet_id),
+    )
+    if not row:
+        raise NotFoundError("图片不存在")
+
+    with db.tx() as cur:
+        cur.execute("DELETE FROM pet_image WHERE image_id = %s", (image_id,))
+
+    try:
+        vector.delete([str(image_id)])
+    except vector.VectorUnavailable:
+        pass  # 向量库里留一条孤儿记录不影响业务，下次全量重建会清掉
+
+    path = Path(current_app.config["UPLOAD_DIR"]) / row["file_path"]
+    if path.exists() and path.is_file():
+        path.unlink()
+
+    flash("图片已删除", "info")
+    return redirect(url_for("admin.pet_edit", pet_id=pet_id))
 
 
 @bp.route("/pets/<int:pet_id>/status", methods=["POST"])

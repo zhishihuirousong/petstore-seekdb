@@ -179,13 +179,25 @@ def search(embedding, n_results=20, where=None):
     )
     ids = res.get("ids", [[]])[0]
     distances = (res.get("distances") or [[None] * len(ids)])[0]
+    metadatas = (res.get("metadatas") or [[None] * len(ids)])[0]
 
-    out = []
-    for raw_id, dist in zip(ids, distances):
-        try:
-            pet_id = int(raw_id)
-        except (TypeError, ValueError):
-            continue
+    # 集合主键是 image_id（一只宠物可能有多张图），业务键 pet_id 存在 metadata 里。
+    # 早先直接 int(主键) 当 pet_id 用，种子数据恰好 pet_id==image_id 时看不出问题。
+    best = {}
+    for raw_id, dist, meta in zip(ids, distances, metadatas):
+        pet_id = None
+        if isinstance(meta, dict) and meta.get("pet_id") is not None:
+            try:
+                pet_id = int(meta["pet_id"])
+            except (TypeError, ValueError):
+                pet_id = None
+        if pet_id is None:
+            try:
+                pet_id = int(raw_id)
+            except (TypeError, ValueError):
+                continue
         score = None if dist is None else round(1.0 - float(dist), 4)
-        out.append((pet_id, score))
-    return out
+        prev = best.get(pet_id)
+        if prev is None or (score is not None and (prev is None or score > prev)):
+            best[pet_id] = score
+    return sorted(best.items(), key=lambda kv: (-(kv[1] or 0.0), kv[0]))

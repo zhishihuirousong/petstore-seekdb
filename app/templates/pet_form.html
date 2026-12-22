@@ -76,6 +76,65 @@
     <p class="small text-secondary mt-2">
       保存时校验 version 字段，若记录已被他人修改会提示刷新，避免覆盖同事的修改。
     </p>
+
+    {% if pet %}
+    {% from "_macros.html" import pet_thumb, empty %}
+    <div class="card border-0 shadow-sm mt-4" id="images">
+      <div class="card-header bg-white d-flex justify-content-between align-items-center">
+        <strong>图片（{{ images|length }} 张）</strong>
+        <span class="small text-secondary">第一张自动为主图，用于列表封面</span>
+      </div>
+      <div class="card-body">
+        {% if images %}
+        <div class="row g-3">
+          {% for img in images %}
+          <div class="col-6 col-md-4">
+            <div class="border rounded p-2 h-100">
+              {{ pet_thumb(img.file_path, pet.pet_name or pet.pet_no) }}
+              <div class="small mt-2 d-flex justify-content-between align-items-center">
+                <span>
+                  {% if img.is_primary %}<span class="badge text-bg-success">主图</span>{% endif %}
+                  <span class="badge text-bg-{{ 'success' if img.embed_status == '已编码'
+                                               else ('danger' if img.embed_status == '失败' else 'warning') }}">
+                    {{ img.embed_status }}
+                  </span>
+                </span>
+                <span class="btn-group btn-group-sm">
+                  {% if not img.is_primary %}
+                  <form method="post" action="{{ url_for('admin.pet_image_primary', pet_id=pet.pet_id, image_id=img.image_id) }}">
+                    <button class="btn btn-outline-secondary">设为主图</button>
+                  </form>
+                  {% endif %}
+                  <form method="post" action="{{ url_for('admin.pet_image_delete', pet_id=pet.pet_id, image_id=img.image_id) }}"
+                        onsubmit="return confirm('删除这张图片？');">
+                    <button class="btn btn-outline-danger">删除</button>
+                  </form>
+                </span>
+              </div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        {{ empty('还没有图片，上传一张客户就能看到它了') }}
+        {% endif %}
+
+        <hr>
+        <form method="post" enctype="multipart/form-data"
+              action="{{ url_for('admin.pet_image_upload', pet_id=pet.pet_id) }}">
+          <label class="form-label">上传图片</label>
+          <div class="input-group">
+            <input class="form-control" type="file" name="image" accept=".jpg,.jpeg,.png,.webp" required>
+            <button class="btn btn-primary">上传</button>
+          </div>
+          <div class="form-text">
+            jpg / png / webp，单张不超过 5 MB；同一张图重复上传会被拒绝（按 SHA-256 去重）。
+            上传后会立刻编码成向量，以图搜宠物马上就能搜到它。
+          </div>
+        </form>
+      </div>
+    </div>
+    {% endif %}
   </div>
 </div>
 {% endblock %}
