@@ -279,7 +279,7 @@ def pet_image_primary(pet_id, image_id):
 @bp.route("/pets/<int:pet_id>/images/<int:image_id>/delete", methods=["POST"])
 def pet_image_delete(pet_id, image_id):
     row = db.query_one(
-        "SELECT file_path FROM pet_image WHERE image_id = %s AND pet_id = %s",
+        "SELECT file_path, is_primary FROM pet_image WHERE image_id = %s AND pet_id = %s",
         (image_id, pet_id),
     )
     if not row:
@@ -287,6 +287,17 @@ def pet_image_delete(pet_id, image_id):
 
     with db.tx() as cur:
         cur.execute("DELETE FROM pet_image WHERE image_id = %s", (image_id,))
+        if row["is_primary"]:
+            # 删的是主图：把剩下最早的一张提上来，否则这只宠物在列表里就没封面了
+            cur.execute(
+                "SELECT image_id FROM pet_image WHERE pet_id = %s ORDER BY image_id LIMIT 1",
+                (pet_id,),
+            )
+            nxt = cur.fetchone()
+            if nxt:
+                cur.execute(
+                    "UPDATE pet_image SET is_primary = 1 WHERE image_id = %s", (nxt["image_id"],)
+                )
 
     try:
         vector.delete([str(image_id)])

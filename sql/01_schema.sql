@@ -223,9 +223,12 @@ SELECT p.pet_id,
        p.price,
        p.status,
        p.intake_date,
+       -- 没有标记主图时退回最早的一张：主图只是"优先展示"，不是"唯一能展示"。
+       -- 删除主图后若忘了补主图，列表页也不会变成空白卡片。
        (SELECT i.file_path
           FROM pet_image i
-         WHERE i.pet_id = p.pet_id AND i.is_primary = 1
+         WHERE i.pet_id = p.pet_id
+         ORDER BY i.is_primary DESC, i.image_id
          LIMIT 1) AS cover_path
   FROM pet p
   JOIN breed b ON b.breed_id = p.breed_id
